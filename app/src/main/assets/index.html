@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -133,6 +134,12 @@
           <button type="button" data-cmd="Open Google Maps" class="quick-btn bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl py-2.5 text-xs font-semibold text-cyan-300">Maps</button>
         </div>
         <div id="custom-shortcuts-row" class="flex flex-wrap gap-1.5"></div>
+        <div class="grid grid-cols-4 gap-1.5 pt-1">
+          <button type="button" data-cmd="flashlight on" class="quick-btn bg-slate-950 border border-slate-800 rounded-xl py-2 text-[11px] font-semibold text-amber-300">Flash ON</button>
+          <button type="button" data-cmd="flashlight off" class="quick-btn bg-slate-950 border border-slate-800 rounded-xl py-2 text-[11px] font-semibold text-slate-300">Flash OFF</button>
+          <button type="button" data-cmd="battery" class="quick-btn bg-slate-950 border border-slate-800 rounded-xl py-2 text-[11px] font-semibold text-emerald-300">Battery</button>
+          <button type="button" data-cmd="wifi" class="quick-btn bg-slate-950 border border-slate-800 rounded-xl py-2 text-[11px] font-semibold text-sky-300">Wi-Fi</button>
+        </div>
       </section>
 
       <!-- Quick Action Stats -->
@@ -521,7 +528,11 @@
     }
 
     function speak(text) {
-      if (!state.ttsOn || !('speechSynthesis' in window)) return;
+      if (!state.ttsOn) return;
+      if (window.JarvisNative && window.JarvisNative.speak) {
+        try { window.JarvisNative.speak(String(text)); return; } catch (_) {}
+      }
+      if (!('speechSynthesis' in window)) return;
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
@@ -531,6 +542,9 @@
     }
 
     function copyText(text) {
+      if (window.JarvisNative && window.JarvisNative.copyText) {
+        try { window.JarvisNative.copyText(String(text)); toast('Copied!'); return; } catch (_) {}
+      }
       if (navigator.clipboard?.writeText) {
         navigator.clipboard.writeText(text).then(() => toast('Copied!')).catch(() => fallbackCopy(text));
       } else fallbackCopy(text);
@@ -622,15 +636,81 @@
       renderLogs();
     }
 
+    function runNativeCommand(raw) {
+      if (!window.JarvisNative) return null;
+      const t = raw.toLowerCase().trim();
+      if (t.includes('flashlight on') || t.includes('torch on')) {
+        const ok = window.JarvisNative.toggleFlashlight(true);
+        return ok ? 'Flashlight turned ON.' : 'Could not toggle flashlight.';
+      }
+      if (t.includes('flashlight off') || t.includes('torch off')) {
+        const ok = window.JarvisNative.toggleFlashlight(false);
+        return ok ? 'Flashlight turned OFF.' : 'Could not toggle flashlight.';
+      }
+      if (t.includes('battery')) {
+        const lvl = window.JarvisNative.getBatteryLevel();
+        return lvl >= 0 ? `Your battery is at ${lvl} percent, ${state.userName}.` : 'Battery status unavailable.';
+      }
+      const volMatch = t.match(/volume\s*(\d{1,3})/);
+      if (volMatch) {
+        const pct = parseInt(volMatch[1], 10);
+        window.JarvisNative.setVolume(pct);
+        return `Volume set to ${Math.min(100, pct)} percent.`;
+      }
+      const alarmMatch = t.match(/alarm\s*(\d{1,2})(?::(\d{2}))?/);
+      if (alarmMatch) {
+        const hr = parseInt(alarmMatch[1], 10);
+        const mn = alarmMatch[2] ? parseInt(alarmMatch[2], 10) : 0;
+        window.JarvisNative.setAlarm(hr, mn, 'Jarvis Alarm');
+        return `Opening alarm for ${hr}:${String(mn).padStart(2,'0')}.`;
+      }
+      const timerMatch = t.match(/timer\s*(\d+)/);
+      if (timerMatch) {
+        const mins = parseInt(timerMatch[1], 10);
+        window.JarvisNative.setTimer(mins * 60, 'Jarvis Timer');
+        return `Timer set for ${mins} minutes.`;
+      }
+      for (const sName of ['wifi', 'bluetooth', 'brightness', 'display', 'sound', 'accessibility', 'settings']) {
+        if (t === sName || t === `open ${sName}`) {
+          window.JarvisNative.openSetting(sName === 'settings' ? 'default' : sName);
+          return `Opening ${sName} settings.`;
+        }
+      }
+      if (t.startsWith('open ')) {
+        const appName = raw.replace(/^open\s+/i, '').trim();
+        if (!['youtube','whatsapp','linkedin','gmail','n8n','maps','google maps'].includes(appName.toLowerCase())) {
+          if (window.JarvisNative.openApp(appName)) {
+            return `Opening ${appName}.`;
+          }
+        }
+      }
+      return null;
+    }
+
     function executeAction(action) {
       addLog(action.label, action.url, 'OPENED');
       speak(`Opening ${action.label}, ${state.userName}.`);
-      if (action.url) window.open(action.url, '_blank', 'noopener,noreferrer');
+      if (action.url) {
+        if (window.JarvisNative && window.JarvisNative.openUrl) {
+          try { window.JarvisNative.openUrl(action.url); return; } catch (_) {}
+        }
+        window.open(action.url, '_blank', 'noopener,noreferrer');
+      }
     }
 
     async function requestAction(raw, explicitAction) {
       const clean = raw.trim();
       if (!clean) return;
+      if (!explicitAction) {
+        const nativeReply = runNativeCommand(clean);
+        if (nativeReply) {
+          $('ai-reply-box').classList.remove('hidden');
+          $('ai-reply-text').textContent = nativeReply;
+          speak(nativeReply);
+          addLog(nativeReply, '', 'NATIVE');
+          return;
+        }
+      }
       const action = explicitAction || resolveAction(clean);
       if (!action) {
         if (state.geminiKey) {
@@ -843,6 +923,7 @@
     // Bind events
     $('greet-speak-btn').addEventListener('click', () => speak(greetingText()));
     $('estop-btn').addEventListener('click', () => {
+      try { window.JarvisNative?.stopSpeaking?.(); } catch (_) {}
       try { window.speechSynthesis?.cancel(); } catch (_) {}
       if (rec) { try { rec.stop(); } catch (_) {} rec = null; }
       wakeOn = false;
@@ -1084,7 +1165,16 @@
       save();
     });
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    window.onJarvisVoice = function(spokenText) {
+      if (!spokenText) return;
+      $('ai-reply-box').classList.remove('hidden');
+      $('ai-reply-text').textContent = `You said: "${spokenText}"`;
+      requestAction(spokenText);
+    };
     $('wake-btn').addEventListener('click', () => {
+      if (window.JarvisNative && window.JarvisNative.startVoice) {
+        try { window.JarvisNative.startVoice(); return; } catch (_) {}
+      }
       if (!SpeechRec) { toast('Mic unavailable in this preview'); return; }
       wakeOn = !wakeOn;
       $('wake-label').textContent = wakeOn ? 'ON' : 'OFF';
@@ -1137,3 +1227,4 @@
   </script>
 </body>
 </html>
+```
