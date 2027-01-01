@@ -1,1 +1,1139 @@
-hi
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>Jarvis Ultimate — Personal AI Assistant</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Ccircle cx='32' cy='32' r='16' fill='none' stroke='%2338bdf8' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%2334d399'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #0f172a 0%, #050811 100%);
+      color: #f1f5f9;
+      transition: background 0.2s ease, font-size 0.2s ease;
+    }
+    body.large-text { font-size: 18px; }
+    body.high-contrast { background: #000 !important; color: #fff !important; }
+    body.high-contrast .card { background: #09090b !important; border-color: #f8fafc !important; }
+    .orb-pulse { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); animation: p 1.6s infinite; }
+    @keyframes p {
+      0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+      70% { box-shadow: 0 0 0 12px rgba(52, 211, 153, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen antialiased pb-14">
+  <!-- Optional PIN Lock Screen -->
+  <div id="pin-screen" class="hidden fixed inset-0 bg-slate-950/98 z-50 flex items-center justify-center p-6">
+    <div class="card w-full max-w-xs bg-slate-900 border border-slate-700 rounded-2xl p-6 text-center space-y-4">
+      <div class="w-12 h-12 mx-auto rounded-full bg-gradient-to-br from-sky-400 to-emerald-400 flex items-center justify-center">
+        <svg class="w-6 h-6 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+          <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+        </svg>
+      </div>
+      <div>
+        <h2 class="text-base font-bold text-white">Welcome Back</h2>
+        <p class="text-xs text-slate-400">Enter your PIN to unlock Jarvis</p>
+      </div>
+      <form id="pin-unlock-form" class="space-y-3">
+        <input id="pin-unlock-input" type="password" inputmode="numeric" maxlength="6" placeholder="PIN" class="w-full text-center tracking-widest bg-slate-950 border border-slate-700 rounded-xl py-2.5 text-lg text-white" />
+        <p id="pin-err" class="hidden text-xs text-rose-400">Wrong PIN. Try again.</p>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-sm">Unlock</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="max-w-xl mx-auto px-4 py-4 space-y-4">
+    <!-- Header -->
+    <header class="flex items-center justify-between gap-2 pb-3 border-b border-slate-800/90">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div id="orb" class="w-10 h-10 rounded-full bg-gradient-to-br from-sky-400 to-emerald-400 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-bold text-white leading-tight truncate">Jarvis Ultimate</h1>
+          <p id="status-sub" class="text-[11px] text-emerald-400 font-medium truncate">At your service</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="tts-btn" type="button" class="text-[11px] font-semibold px-2 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-sky-300">Voice: <span id="tts-label">ON</span></button>
+        <button id="wake-btn" type="button" class="text-[11px] font-semibold px-2 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-200">Mic: <span id="wake-label" class="text-slate-400">OFF</span></button>
+        <button id="estop-btn" type="button" title="Emergency Stop" class="text-[11px] font-bold px-2 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white">STOP</button>
+      </div>
+    </header>
+
+    <!-- Navigation -->
+    <nav class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1" aria-label="Modules">
+      <button type="button" data-tab="home" class="tab-btn text-xs font-semibold px-3 py-1.5 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-400/40 shrink-0">Home</button>
+      <button type="button" data-tab="msg" class="tab-btn text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-900 text-slate-300 border border-slate-800 shrink-0">Message</button>
+      <button type="button" data-tab="plan" class="tab-btn text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-900 text-slate-300 border border-slate-800 shrink-0">Planner</button>
+      <button type="button" data-tab="well" class="tab-btn text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-900 text-slate-300 border border-slate-800 shrink-0">Wellness</button>
+      <button type="button" data-tab="money" class="tab-btn text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-900 text-slate-300 border border-slate-800 shrink-0">Money</button>
+      <button type="button" data-tab="tools" class="tab-btn text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-900 text-slate-300 border border-slate-800 shrink-0">Study &amp; Tools</button>
+      <button type="button" data-tab="map" class="tab-btn text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-900 text-slate-300 border border-slate-800 shrink-0">32-List</button>
+      <button type="button" data-tab="set" class="tab-btn text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-900 text-slate-300 border border-slate-800 shrink-0">Settings</button>
+    </nav>
+
+    <!-- Permission Card -->
+    <div id="perm-box" class="hidden card bg-amber-950/70 border border-amber-500/50 rounded-2xl p-4 space-y-2.5">
+      <p class="text-xs font-semibold text-amber-300">Permission Needed (First Time)</p>
+      <p id="perm-desc" class="text-sm text-white"></p>
+      <div class="flex gap-2">
+        <button id="perm-allow" type="button" class="flex-1 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs">Allow &amp; Always Trust</button>
+        <button id="perm-deny" type="button" class="flex-1 py-2 rounded-xl bg-slate-800 text-slate-200 font-semibold text-xs">Cancel</button>
+      </div>
+    </div>
+
+    <!-- TAB: HOME -->
+    <main id="tab-home" class="tab-panel space-y-4">
+      <!-- Respectful Welcome Banner -->
+      <section class="card bg-gradient-to-br from-slate-900 via-slate-900 to-sky-950/50 border border-sky-500/30 rounded-2xl p-4 flex items-center justify-between gap-3">
+        <div class="space-y-0.5">
+          <p id="welcome-title" class="text-sm font-bold text-white">Assalam-o-Alaikum, Sir Ashar!</p>
+          <p id="welcome-sub" class="text-xs text-slate-300">Welcome back — I am ready to assist you with respect and care.</p>
+        </div>
+        <button id="greet-speak-btn" type="button" class="px-3 py-2 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-200 text-xs font-semibold shrink-0">Speak</button>
+      </section>
+
+      <!-- Command Bar -->
+      <form id="cmd-form" class="flex gap-2">
+        <input id="cmd-input" type="text" placeholder="Ask Jarvis, Open YouTube, Search..., Call 0300..." class="flex-1 bg-slate-950 border border-slate-700 focus:border-sky-400 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500" />
+        <button type="submit" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm shrink-0">Go</button>
+      </form>
+
+      <!-- Brain Reply / Chat Memory -->
+      <div id="ai-reply-box" class="hidden card bg-slate-900/90 border border-sky-500/35 rounded-2xl p-3.5 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400">Jarvis Response</span>
+          <button id="ai-reply-close" type="button" class="text-xs text-slate-400">✕</button>
+        </div>
+        <p id="ai-reply-text" class="text-xs text-slate-100 leading-relaxed whitespace-pre-wrap"></p>
+      </div>
+
+      <!-- Quick Apps -->
+      <section class="space-y-2">
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Quick Apps (Real Links)</h2>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-cmd="Open YouTube" class="quick-btn bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl py-2.5 text-xs font-semibold text-rose-300">YouTube</button>
+          <button type="button" data-cmd="Open WhatsApp" class="quick-btn bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl py-2.5 text-xs font-semibold text-emerald-300">WhatsApp</button>
+          <button type="button" data-cmd="Open LinkedIn" class="quick-btn bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl py-2.5 text-xs font-semibold text-sky-300">LinkedIn</button>
+          <button type="button" data-cmd="Open Gmail" class="quick-btn bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl py-2.5 text-xs font-semibold text-amber-300">Gmail</button>
+          <button type="button" data-cmd="Open n8n" class="quick-btn bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl py-2.5 text-xs font-semibold text-orange-300">n8n Cloud</button>
+          <button type="button" data-cmd="Open Google Maps" class="quick-btn bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl py-2.5 text-xs font-semibold text-cyan-300">Maps</button>
+        </div>
+        <div id="custom-shortcuts-row" class="flex flex-wrap gap-1.5"></div>
+      </section>
+
+      <!-- Quick Action Stats -->
+      <section class="grid grid-cols-3 gap-2 text-center">
+        <div class="card bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+          <p class="text-[10px] text-slate-400">Routine</p>
+          <p id="stat-routine" class="text-sm font-bold text-emerald-400">0/0</p>
+        </div>
+        <div class="card bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+          <p class="text-[10px] text-slate-400">Water</p>
+          <p id="stat-water" class="text-sm font-bold text-sky-400">0/8</p>
+        </div>
+        <div class="card bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+          <p class="text-[10px] text-slate-400">Spent</p>
+          <p id="stat-spent" class="text-sm font-bold text-amber-300">0</p>
+        </div>
+      </section>
+
+      <!-- Activity Log -->
+      <section class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Memory &amp; Activity Log</h2>
+          <button id="clear-log-btn" type="button" class="text-[11px] text-slate-400 hover:text-rose-300">Clear</button>
+        </div>
+        <div id="log-list" class="space-y-1.5 text-xs max-h-40 overflow-y-auto"></div>
+      </section>
+    </main>
+
+    <!-- TAB: MESSAGE & SOCIAL -->
+    <section id="tab-msg" class="tab-panel hidden space-y-4">
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Zero Copy-Paste Messaging</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="msg-channel" class="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white">
+            <option value="whatsapp">WhatsApp</option>
+            <option value="sms">SMS Text</option>
+            <option value="email">Email (Gmail)</option>
+            <option value="call">Phone Call</option>
+          </select>
+          <input id="msg-target" type="text" placeholder="+92300... or email" class="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white" />
+        </div>
+        <input id="msg-subject" type="text" placeholder="Email subject (optional)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" data-tpl="Assalam-o-Alaikum, thanks for connecting! Quick question, does your team currently run on Odoo?" class="tpl-btn text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200">Odoo Intro</button>
+          <button type="button" data-tpl="Hey, just checking in on my last message whenever you have a moment. No rush!" class="tpl-btn text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200">Follow-up</button>
+          <button type="button" data-tpl="Assalam-o-Alaikum, hope you're doing well! Quick update from my side." class="tpl-btn text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200">Polite Update</button>
+        </div>
+        <textarea id="msg-text" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">Assalam-o-Alaikum, thanks for connecting! Quick question, does your team currently run on Odoo?</textarea>
+        <div class="flex gap-2">
+          <button id="msg-go-btn" type="button" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs">Open App With Message</button>
+          <button id="msg-copy-btn" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-200 font-semibold text-xs">Copy</button>
+        </div>
+      </div>
+
+      <!-- Content & Tone Studio -->
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400">Social Caption &amp; Tone Helper</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="cap-topic" type="text" placeholder="Topic (e.g. AI automation)" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <select id="cap-tone" class="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white">
+            <option value="casual">Casual Human</option>
+            <option value="formal">Formal</option>
+            <option value="persuasive">Persuasive</option>
+          </select>
+        </div>
+        <button id="cap-gen-btn" type="button" class="w-full py-2 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs">Generate Draft</button>
+        <div id="cap-out" class="hidden bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 whitespace-pre-wrap"></div>
+      </div>
+    </section>
+
+    <!-- TAB: PLANNER (ROUTINE, TASKS, LEADS) -->
+    <section id="tab-plan" class="tab-panel hidden space-y-4">
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Daily Routine &amp; Habits</h2>
+          <button id="routine-reset-btn" type="button" class="text-[11px] text-sky-400">Reset Day</button>
+        </div>
+        <form id="routine-form" class="flex gap-2">
+          <input id="routine-text" type="text" placeholder="Add routine / habit..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <button type="submit" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-semibold text-white">Add</button>
+        </form>
+        <div id="routine-list" class="space-y-1.5"></div>
+      </div>
+
+      <!-- CRM / Leads Tracker -->
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Leads / CRM Tracker</h2>
+          <span id="leads-count" class="text-[11px] text-slate-400">0</span>
+        </div>
+        <form id="lead-form" class="space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <input id="lead-name" type="text" placeholder="Company / Name" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            <input id="lead-contact" type="text" placeholder="Email or phone" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          </div>
+          <div class="flex gap-2">
+            <select id="lead-status" class="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white">
+              <option>New</option><option>Connected</option><option>Replied</option><option>Follow-up</option>
+            </select>
+            <input id="lead-note" type="text" placeholder="Note" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            <button type="submit" class="px-3 py-2 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs">Add</button>
+          </div>
+        </form>
+        <div id="leads-list" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- TAB: WELLNESS & MOOD -->
+    <section id="tab-well" class="tab-panel hidden space-y-4">
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Water Intake Tracker</h2>
+          <span id="water-label" class="text-xs font-bold text-sky-300">0 / 8 glasses</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-slate-950 overflow-hidden">
+          <div id="water-bar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all" style="width:0%"></div>
+        </div>
+        <div class="flex gap-2">
+          <button id="water-add-btn" type="button" class="flex-1 py-2 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs">+1 Glass</button>
+          <button id="water-reset-btn" type="button" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs">Reset</button>
+        </div>
+      </div>
+
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Mood Check-In</h2>
+        <div class="grid grid-cols-4 gap-2">
+          <button type="button" data-mood="Great" class="mood-btn py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-emerald-300">Great</button>
+          <button type="button" data-mood="Calm" class="mood-btn py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-sky-300">Calm</button>
+          <button type="button" data-mood="Tired" class="mood-btn py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-amber-300">Tired</button>
+          <button type="button" data-mood="Stressed" class="mood-btn py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-rose-300">Stressed</button>
+        </div>
+        <p id="mood-msg" class="text-xs text-slate-300"></p>
+      </div>
+
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 text-center space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-indigo-300">Box Breathing (4-4-4)</h2>
+        <p id="breath-text" class="text-lg font-bold text-white">Ready</p>
+        <button id="breath-btn" type="button" class="px-5 py-2 rounded-xl bg-indigo-500 text-white font-bold text-xs">Start 30s Calm</button>
+      </div>
+    </section>
+
+    <!-- TAB: MONEY & EXPENSES -->
+    <section id="tab-money" class="tab-panel hidden space-y-4">
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400">Expense Tracker</h2>
+          <div class="flex items-center gap-2">
+            <select id="money-cur" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white">
+              <option value="PKR">PKR</option>
+              <option value="USD">USD</option>
+            </select>
+            <button id="exp-csv-btn" type="button" class="text-[11px] text-sky-400 underline">CSV</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-center">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+            <p class="text-[10px] text-slate-400">Total Spent</p>
+            <p id="exp-total" class="text-base font-bold text-rose-400">0</p>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+            <p class="text-[10px] text-slate-400">Entries</p>
+            <p id="exp-count" class="text-base font-bold text-slate-100">0</p>
+          </div>
+        </div>
+        <form id="exp-form" class="space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <input id="exp-amt" type="number" step="0.01" placeholder="Amount" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            <select id="exp-cat" class="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white">
+              <option>Food</option><option>Transport</option><option>Bills</option><option>Tools/AI</option><option>Other</option>
+            </select>
+          </div>
+          <div class="flex gap-2">
+            <input id="exp-note" type="text" placeholder="Note (e.g. Tea, Data package)" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            <button type="submit" class="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs">Add</button>
+          </div>
+        </form>
+        <div id="exp-list" class="space-y-1.5 max-h-56 overflow-y-auto"></div>
+      </div>
+    </section>
+
+    <!-- TAB: STUDY & TOOLS -->
+    <section id="tab-tools" class="tab-panel hidden space-y-4">
+      <!-- Flashcards -->
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Study Flashcards</h2>
+        <form id="fc-form" class="grid grid-cols-1 gap-2">
+          <input id="fc-q" type="text" placeholder="Question / Front" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <div class="flex gap-2">
+            <input id="fc-a" type="text" placeholder="Answer / Back" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            <button type="submit" class="px-3 py-2 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs">Add</button>
+          </div>
+        </form>
+        <div id="fc-list" class="space-y-2"></div>
+      </div>
+
+      <!-- Shopping List -->
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Shopping List</h2>
+        <form id="shop-form" class="flex gap-2">
+          <input id="shop-text" type="text" placeholder="Add item..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <button type="submit" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-semibold text-white">Add</button>
+        </form>
+        <div id="shop-list" class="space-y-1.5"></div>
+      </div>
+
+      <!-- Notes Vault -->
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400">Notes &amp; Scripts Vault</h2>
+        <form id="note-form" class="space-y-2">
+          <input id="note-title" type="text" placeholder="Title" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <textarea id="note-body" rows="2" placeholder="Note or script..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></textarea>
+          <button type="submit" class="w-full py-2 rounded-xl bg-slate-800 text-white font-semibold text-xs">Save Note</button>
+        </form>
+        <div id="notes-list" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- TAB: 32-MODULE ROADMAP -->
+    <section id="tab-map" class="tab-panel hidden space-y-3">
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <div>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">All 32 Modules — Honest Status</h2>
+          <p class="text-[11px] text-slate-400 mt-0.5"><span class="text-emerald-400 font-semibold">Live</span> = works here now · <span class="text-amber-300 font-semibold">Native/API</span> = needs Android APK, PC agent, or external API.</p>
+        </div>
+        <div id="roadmap-list" class="space-y-1.5 max-h-[420px] overflow-y-auto text-xs"></div>
+      </div>
+    </section>
+
+    <!-- TAB: SETTINGS & PRIVACY -->
+    <section id="tab-set" class="tab-panel hidden space-y-4">
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Respectful Welcome Name</h2>
+        <div class="flex gap-2">
+          <input id="user-name-input" type="text" placeholder="e.g. Sir Ashar" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <button id="save-name-btn" type="button" class="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs">Save</button>
+        </div>
+      </div>
+
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Optional Gemini AI Brain</h2>
+        <p class="text-[11px] text-slate-400">Stored only on this device. Works offline/rule-based without any key.</p>
+        <input id="gemini-key-input" type="password" placeholder="AIza... (optional key)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <input id="gemini-model-input" type="text" value="gemini-2.5-flash" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <div class="flex gap-2">
+          <button id="save-ai-btn" type="button" class="flex-1 py-2 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs">Save Key</button>
+          <button id="clear-ai-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs">Remove</button>
+        </div>
+      </div>
+
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400">Accessibility &amp; Security</h2>
+        <label class="flex items-center justify-between text-xs"><span>Auto-Run Trusted Commands</span><input id="trust-toggle" type="checkbox" class="accent-emerald-400 w-4 h-4" /></label>
+        <label class="flex items-center justify-between text-xs"><span>Large Text Mode</span><input id="large-text-toggle" type="checkbox" class="accent-sky-400 w-4 h-4" /></label>
+        <label class="flex items-center justify-between text-xs"><span>High Contrast Mode</span><input id="hc-toggle" type="checkbox" class="accent-sky-400 w-4 h-4" /></label>
+        <div class="flex gap-2 pt-1">
+          <input id="pin-set-input" type="password" inputmode="numeric" maxlength="6" placeholder="Optional App PIN" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <button id="pin-save-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-semibold text-white">Set PIN</button>
+          <button id="pin-clear-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 text-xs text-slate-400">Off</button>
+        </div>
+      </div>
+
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Custom Shortcut Buttons</h2>
+        <form id="sc-form" class="space-y-2">
+          <input id="sc-name" type="text" placeholder="Name (e.g. Portfolio)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <input id="sc-url" type="text" placeholder="https://... or tel:..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <button type="submit" class="w-full py-2 rounded-xl bg-slate-800 text-white font-semibold text-xs">Add Shortcut</button>
+        </form>
+        <div id="sc-manage" class="space-y-1.5"></div>
+      </div>
+
+      <div class="card bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-rose-400">Privacy Dashboard</h2>
+        <div class="flex gap-2">
+          <button id="export-btn" type="button" class="flex-1 py-2 rounded-xl bg-slate-800 text-white font-semibold text-xs">Export JSON</button>
+          <label class="flex-1 py-2 rounded-xl bg-slate-800 text-white font-semibold text-xs text-center cursor-pointer">
+            Import JSON
+            <input id="import-input" type="file" accept=".json" class="hidden" />
+          </label>
+        </div>
+        <button id="wipe-btn" type="button" class="w-full py-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 font-semibold text-xs">Delete All Local Data</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl text-xs font-semibold bg-slate-900 border border-sky-500/40 text-sky-200 shadow-lg z-50"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const STORAGE_KEY = 'jarvis_ultimate_v1';
+
+    const ROADMAP = [
+      ['01. AI Brain & Memory', 'LIVE', 'Gemini API + local memory log + Urdu/English'],
+      ['02. Voice Assistant', 'LIVE', 'Mic wake word (open tab) + TTS Voice Reply'],
+      ['03. Full Device Automation', 'NATIVE', 'Web opens real links; settings/Wi-Fi need Android APK'],
+      ['04. Autonomous AI Agent', 'PARTIAL', 'Trusted actions + Planner; background loops need server'],
+      ['05. Internet & Web Automation', 'LIVE', 'Real Google search & links; auto-login needs extension'],
+      ['06. Computer & App Control', 'NATIVE', 'Mouse/keyboard require PC Python agent'],
+      ['07. Communication & Social', 'LIVE', 'Zero copy-paste WhatsApp/SMS/Email/Call + Captions'],
+      ['08. File & Document Tools', 'PARTIAL', 'JSON backup & CSV export live; PDF OCR needs API'],
+      ['09. Image, Video & Audio Studio', 'NATIVE', 'Requires cloud media generation APIs'],
+      ['10. Smart Personal Assistant', 'LIVE', 'Daily routine, habits, CRM leads, reminders'],
+      ['11. Automation & Triggers', 'NATIVE', 'Battery/location triggers need Android Tasker/APK'],
+      ['12. Developer Assistant', 'LIVE', 'Gemini Brain coding Q&A when API key saved'],
+      ['13. Security & Privacy', 'LIVE', 'PIN lock, Permission Gate, Emergency STOP, Logs'],
+      ['14. Advanced Features', 'PARTIAL', 'Offline mode & custom shortcuts live'],
+      ['15. Health & Wellness', 'LIVE', 'Water tracker, mood check-in, box breathing'],
+      ['16. Smart Home & IoT', 'NATIVE', 'Requires smart home hub / API'],
+      ['17. Financial & Expense', 'LIVE', 'Expense tracker + currency + CSV export'],
+      ['18. Learning & Education', 'LIVE', 'Interactive flashcards & flip quiz'],
+      ['19. Accessibility', 'LIVE', 'Large Text, High Contrast, Voice narration'],
+      ['20. Wearable & Car Mode', 'NATIVE', 'Requires Wear OS / Android Auto'],
+      ['21. Gaming Companion', 'LIVE', 'Ask Jarvis Brain for tips (non-cheat)'],
+      ['22. Emotional Intelligence', 'LIVE', 'Empathetic mood responses & check-in'],
+      ['23. Enterprise Collaboration', 'LIVE', 'Built-in CRM/Leads tracker + share links'],
+      ['24. Privacy Dashboard', 'LIVE', 'One-tap Export JSON & Delete All Data'],
+      ['25. Shopping Assistant', 'LIVE', 'Checkable Shopping List'],
+      ['26. Travel & Navigation', 'LIVE', 'Quick Google Maps link launcher'],
+      ['27. News & Digest', 'NATIVE', 'Use Google Search command for live news'],
+      ['28. Meeting & Call Intel', 'PARTIAL', 'Notes vault for call summaries'],
+      ['29. Creative Writing', 'LIVE', 'Caption & Tone Generator + Gemini Brain'],
+      ['30. Data & Analytics', 'LIVE', 'Expense totals & CSV export'],
+      ['31. Customer Support', 'LIVE', 'Quick polite reply templates'],
+      ['32. Offline Mode', 'LIVE', 'All local tools work with zero internet']
+    ];
+
+    const DEFAULT_STATE = {
+      userName: 'Sir Ashar',
+      trusted: ['open_youtube', 'open_whatsapp', 'open_linkedin', 'open_gmail', 'open_n8n', 'open_google_maps'],
+      routines: [
+        { id: 1, text: '09:00 — Check Gmail & outreach replies', done: false },
+        { id: 2, text: '10:00 — 10 LinkedIn Odoo connect requests', done: false },
+        { id: 3, text: '17:00 — Check n8n workflows & backups', done: false }
+      ],
+      leads: [
+        { id: 1, name: 'Medisal Pharma (Abu Dhabi)', contact: 'info@medisalpharma.com', status: 'New', note: 'Neha Srivastava · Odoo' },
+        { id: 2, name: 'CITA EV Charger (Dubai)', contact: 'info@citaevcharger.co.uk', status: 'New', note: 'Amal Mir · Odoo' },
+        { id: 3, name: 'Crown Farms (Fujairah)', contact: 'info@crownfarms.ae', status: 'New', note: 'Adrian Galben · Odoo' }
+      ],
+      notes: [
+        { id: 1, title: 'Ronyxx Free Checkup Pitch', body: 'Assalam-o-Alaikum, does your team currently run on Odoo? Ronyxx is a read-only AI tool offering a free checkup report with no card needed.' }
+      ],
+      flashcards: [
+        { id: 1, q: 'What does n8n Webhook do?', a: 'Receives live incoming lead data automatically.', flipped: false }
+      ],
+      shopping: [{ id: 1, text: 'Notebook & pen', done: false }],
+      expenses: [],
+      shortcuts: [],
+      logs: [],
+      water: 0,
+      currency: 'PKR',
+      autoTrust: true,
+      ttsOn: true,
+      largeText: false,
+      highContrast: false,
+      pin: '',
+      geminiKey: '',
+      geminiModel: 'gemini-2.5-flash'
+    };
+
+    let state = structuredClone(DEFAULT_STATE);
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (raw) state = { ...state, ...raw };
+    } catch (_) {}
+
+    let pending = null;
+    let rec = null;
+    let wakeOn = false;
+    let breathTimer = null;
+
+    function save() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, logs: state.logs.slice(0, 30) })); } catch (_) {}
+    }
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[m]);
+    }
+
+    function toast(msg) {
+      const t = $('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => t.classList.add('hidden'), 2400);
+    }
+
+    function speak(text) {
+      if (!state.ttsOn || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 1.02;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(() => toast('Copied!')).catch(() => fallbackCopy(text));
+      } else fallbackCopy(text);
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); toast('Copied!'); } catch (_) { toast('Copy failed'); }
+      ta.remove();
+    }
+
+    function greetingText() {
+      const h = new Date().getHours();
+      const timeGreet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+      return `Assalam-o-Alaikum, ${state.userName}! ${timeGreet} — welcome back. It is an honor to assist you today.`;
+    }
+
+    function updateWelcome() {
+      const h = new Date().getHours();
+      const timeGreet = h < 12 ? 'Good Morning' : h < 17 ? 'Good Afternoon' : 'Good Evening';
+      $('welcome-title').textContent = `Assalam-o-Alaikum, ${state.userName}!`;
+      $('welcome-sub').textContent = `${timeGreet} — welcome back. Always ready to assist you with respect.`;
+    }
+
+    function applyAccessibility() {
+      document.body.classList.toggle('large-text', !!state.largeText);
+      document.body.classList.toggle('high-contrast', !!state.highContrast);
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      $(`tab-${tab}`).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const active = b.dataset.tab === tab;
+        b.className = active
+          ? 'tab-btn text-xs font-semibold px-3 py-1.5 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-400/40 shrink-0'
+          : 'tab-btn text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-900 text-slate-300 border border-slate-800 shrink-0';
+      });
+    }
+    document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+    function resolveAction(raw) {
+      const t = raw.toLowerCase().trim();
+      const sc = state.shortcuts.find(s => t === s.name.toLowerCase() || t === `open ${s.name.toLowerCase()}`);
+      if (sc) return { label: sc.name, url: sc.url };
+      if (t.includes('youtube')) return { label: 'YouTube', url: 'https://m.youtube.com' };
+      if (t.includes('whatsapp')) return { label: 'WhatsApp', url: 'https://wa.me/' };
+      if (t.includes('linkedin')) return { label: 'LinkedIn', url: 'https://www.linkedin.com' };
+      if (t.includes('gmail') || t.includes('mail')) return { label: 'Gmail', url: 'https://mail.google.com' };
+      if (t.includes('n8n')) return { label: 'n8n Cloud', url: 'https://asharkazmi.app.n8n.cloud' };
+      if (t.includes('maps')) return { label: 'Google Maps', url: 'https://maps.google.com' };
+      if (t.startsWith('call ') || t.startsWith('dial ')) {
+        const num = raw.replace(/^(call|dial)\s+/i, '').replace(/[^\d+]/g, '');
+        return { label: `Call ${num || 'Dialer'}`, url: `tel:${num}` };
+      }
+      if (t.startsWith('search ') || t.startsWith('open ')) {
+        const q = raw.replace(/^(search|open)\s+/i, '').trim();
+        return { label: `Search: ${q}`, url: `https://www.google.com/search?q=${encodeURIComponent(q)}` };
+      }
+      return null;
+    }
+
+    async function askGemini(promptText) {
+      if (!state.geminiKey) return null;
+      const model = state.geminiModel || 'gemini-2.5-flash';
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(state.geminiKey)}`;
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `You are Jarvis, a respectful, polite personal AI assistant for ${state.userName}. Always respond warmly and concisely in the user's language (Roman Urdu, Urdu, or English): ${promptText}` }] }]
+          })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        return data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response received.';
+      } catch (err) {
+        return `Gemini API error (${err.message}). Check key/model in Settings.`;
+      }
+    }
+
+    function addLog(label, url, status) {
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      state.logs.unshift({ label, url, status, time });
+      save();
+      renderLogs();
+    }
+
+    function executeAction(action) {
+      addLog(action.label, action.url, 'OPENED');
+      speak(`Opening ${action.label}, ${state.userName}.`);
+      if (action.url) window.open(action.url, '_blank', 'noopener,noreferrer');
+    }
+
+    async function requestAction(raw, explicitAction) {
+      const clean = raw.trim();
+      if (!clean) return;
+      const action = explicitAction || resolveAction(clean);
+      if (!action) {
+        if (state.geminiKey) {
+          $('ai-reply-box').classList.remove('hidden');
+          $('ai-reply-text').textContent = 'Thinking respectfully...';
+          const reply = await askGemini(clean);
+          $('ai-reply-text').textContent = reply;
+          speak(reply);
+          addLog(`AI: ${clean.slice(0, 26)}`, '', 'AI');
+          return;
+        }
+        return requestAction(clean, { label: `Search: ${clean}`, url: `https://www.google.com/search?q=${encodeURIComponent(clean)}` });
+      }
+
+      const key = clean.toLowerCase().replace(/\s+/g, '_');
+      if (state.autoTrust && state.trusted.includes(key)) {
+        executeAction(action);
+        return;
+      }
+
+      pending = { key, action };
+      $('perm-desc').textContent = `${state.userName}, may I run "${action.label}"?`;
+      $('perm-box').classList.remove('hidden');
+      speak(`Permission needed, ${state.userName}.`);
+    }
+
+    function renderStats() {
+      const rDone = state.routines.filter(r => r.done).length;
+      $('stat-routine').textContent = `${rDone}/${state.routines.length}`;
+      $('stat-water').textContent = `${state.water}/8`;
+      const total = state.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+      $('stat-spent').textContent = `${Math.round(total)}`;
+    }
+
+    function renderLogs() {
+      $('log-list').innerHTML = state.logs.length
+        ? state.logs.map(l => {
+            const c = l.status === 'DENIED' ? 'text-rose-400' : l.status === 'AI' ? 'text-sky-400' : 'text-emerald-400';
+            const link = l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="text-sky-400 underline ml-1">Open ↗</a>` : '';
+            return `<div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 flex justify-between gap-2"><span class="truncate"><strong class="${c}">[${esc(l.status)}]</strong> ${esc(l.label)}${link}</span><span class="text-[10px] text-slate-500 shrink-0">${esc(l.time)}</span></div>`;
+          }).join('')
+        : `<p class="text-slate-500 py-2 text-center">No activity yet.</p>`;
+    }
+
+    function renderRoutines() {
+      $('routine-list').innerHTML = state.routines.map(r => `
+        <div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+          <label class="flex items-center gap-2 text-xs cursor-pointer flex-1 min-w-0">
+            <input type="checkbox" data-rid="${r.id}" class="r-chk accent-emerald-400" ${r.done ? 'checked' : ''} />
+            <span class="truncate ${r.done ? 'line-through text-slate-500' : 'text-slate-200'}">${esc(r.text)}</span>
+          </label>
+          <button type="button" data-rdel="${r.id}" class="r-del text-slate-500 hover:text-rose-400 text-xs">✕</button>
+        </div>
+      `).join('');
+      document.querySelectorAll('.r-chk').forEach(el => el.addEventListener('change', () => {
+        const it = state.routines.find(x => x.id === Number(el.dataset.rid));
+        if (it) { it.done = el.checked; save(); renderRoutines(); renderStats(); }
+      }));
+      document.querySelectorAll('.r-del').forEach(el => el.addEventListener('click', () => {
+        state.routines = state.routines.filter(x => x.id !== Number(el.dataset.rdel));
+        save(); renderRoutines(); renderStats();
+      }));
+      renderStats();
+    }
+
+    function renderLeads() {
+      $('leads-count').textContent = `${state.leads.length} leads`;
+      const cls = { New:'bg-slate-800 text-slate-300', Connected:'bg-sky-500/20 text-sky-300', Replied:'bg-emerald-500/20 text-emerald-300', 'Follow-up':'bg-amber-500/20 text-amber-300' };
+      $('leads-list').innerHTML = state.leads.map(l => {
+        const isMail = l.contact.includes('@');
+        const href = isMail ? `mailto:${encodeURIComponent(l.contact)}` : `https://wa.me/${l.contact.replace(/\D/g,'')}`;
+        return `
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5">
+            <div class="flex justify-between gap-2">
+              <div class="min-w-0"><p class="text-xs font-bold text-white truncate">${esc(l.name)}</p><p class="text-[11px] text-slate-400 truncate">${esc(l.contact)}${l.note?' · '+esc(l.note):''}</p></div>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${cls[l.status]||cls.New}">${esc(l.status)}</span>
+            </div>
+            <div class="flex items-center gap-2 pt-0.5">
+              <a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300">${isMail?'Email ↗':'WhatsApp ↗'}</a>
+              <button type="button" data-lcyc="${l.id}" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200">Next Status</button>
+              <button type="button" data-ldel="${l.id}" class="ml-auto text-xs text-slate-500 hover:text-rose-400">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      document.querySelectorAll('[data-lcyc]').forEach(b => b.addEventListener('click', () => {
+        const ord = ['New','Connected','Replied','Follow-up'];
+        const it = state.leads.find(x => x.id === Number(b.dataset.lcyc));
+        if (it) { it.status = ord[(ord.indexOf(it.status)+1)%ord.length]; save(); renderLeads(); }
+      }));
+      document.querySelectorAll('[data-ldel]').forEach(b => b.addEventListener('click', () => {
+        state.leads = state.leads.filter(x => x.id !== Number(b.dataset.ldel));
+        save(); renderLeads();
+      }));
+    }
+
+    function renderWater() {
+      $('water-label').textContent = `${state.water} / 8 glasses`;
+      $('water-bar').style.width = `${Math.min(100, (state.water / 8) * 100)}%`;
+      renderStats();
+    }
+
+    function renderExpenses() {
+      const total = state.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+      $('exp-total').textContent = `${state.currency} ${total.toFixed(0)}`;
+      $('exp-count').textContent = String(state.expenses.length);
+      $('exp-list').innerHTML = state.expenses.length
+        ? state.expenses.map(e => `
+            <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+              <div class="truncate"><strong class="text-amber-300">${esc(state.currency)} ${esc(e.amount)}</strong> · ${esc(e.cat)}${e.note?' — '+esc(e.note):''}</div>
+              <button type="button" data-edel="${e.id}" class="text-slate-500 hover:text-rose-400">✕</button>
+            </div>`).join('')
+        : `<p class="text-xs text-slate-500 py-2 text-center">No expenses yet.</p>`;
+      document.querySelectorAll('[data-edel]').forEach(b => b.addEventListener('click', () => {
+        state.expenses = state.expenses.filter(x => x.id !== Number(b.dataset.edel));
+        save(); renderExpenses();
+      }));
+      renderStats();
+    }
+
+    function renderFlashcards() {
+      $('fc-list').innerHTML = state.flashcards.map(f => `
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+          <button type="button" data-flip="${f.id}" class="w-full text-left text-xs text-white">
+            <span class="text-[10px] uppercase tracking-wider text-sky-400 block mb-0.5">${f.flipped ? 'Answer (Tap to hide)' : 'Question (Tap to flip)'}</span>
+            ${esc(f.flipped ? f.a : f.q)}
+          </button>
+          <button type="button" data-fcdel="${f.id}" class="text-[10px] text-slate-500 hover:text-rose-400">Delete</button>
+        </div>
+      `).join('');
+      document.querySelectorAll('[data-flip]').forEach(b => b.addEventListener('click', () => {
+        const it = state.flashcards.find(x => x.id === Number(b.dataset.flip));
+        if (it) { it.flipped = !it.flipped; save(); renderFlashcards(); }
+      }));
+      document.querySelectorAll('[data-fcdel]').forEach(b => b.addEventListener('click', () => {
+        state.flashcards = state.flashcards.filter(x => x.id !== Number(b.dataset.fcdel));
+        save(); renderFlashcards();
+      }));
+    }
+
+    function renderShopping() {
+      $('shop-list').innerHTML = state.shopping.map(s => `
+        <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+          <label class="flex items-center gap-2 cursor-pointer flex-1">
+            <input type="checkbox" data-sid="${s.id}" class="s-chk accent-emerald-400" ${s.done?'checked':''} />
+            <span class="${s.done?'line-through text-slate-500':'text-slate-200'}">${esc(s.text)}</span>
+          </label>
+          <button type="button" data-sdel="${s.id}" class="text-slate-500 hover:text-rose-400">✕</button>
+        </div>
+      `).join('');
+      document.querySelectorAll('.s-chk').forEach(el => el.addEventListener('change', () => {
+        const it = state.shopping.find(x => x.id === Number(el.dataset.sid));
+        if (it) { it.done = el.checked; save(); renderShopping(); }
+      }));
+      document.querySelectorAll('[data-sdel]').forEach(b => b.addEventListener('click', () => {
+        state.shopping = state.shopping.filter(x => x.id !== Number(b.dataset.sdel));
+        save(); renderShopping();
+      }));
+    }
+
+    function renderNotes() {
+      $('notes-list').innerHTML = state.notes.map(n => `
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5">
+          <div class="flex justify-between gap-2"><p class="text-xs font-bold text-amber-300 truncate">${esc(n.title)}</p><button type="button" data-ndel="${n.id}" class="text-xs text-slate-500 hover:text-rose-400">✕</button></div>
+          <p class="text-[11px] text-slate-300 whitespace-pre-wrap">${esc(n.body)}</p>
+          <div class="flex gap-2">
+            <button type="button" data-ncopy="${n.id}" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-200">Copy</button>
+            <button type="button" data-nmsg="${n.id}" class="text-[11px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">Use in Message</button>
+          </div>
+        </div>
+      `).join('');
+      document.querySelectorAll('[data-ncopy]').forEach(b => b.addEventListener('click', () => {
+        const n = state.notes.find(x => x.id === Number(b.dataset.ncopy));
+        if (n) copyText(n.body);
+      }));
+      document.querySelectorAll('[data-nmsg]').forEach(b => b.addEventListener('click', () => {
+        const n = state.notes.find(x => x.id === Number(b.dataset.nmsg));
+        if (n) { $('msg-text').value = n.body; switchTab('msg'); }
+      }));
+      document.querySelectorAll('[data-ndel]').forEach(b => b.addEventListener('click', () => {
+        state.notes = state.notes.filter(x => x.id !== Number(b.dataset.ndel));
+        save(); renderNotes();
+      }));
+    }
+
+    function renderShortcuts() {
+      $('custom-shortcuts-row').innerHTML = state.shortcuts.map(s => `<button type="button" data-sc="${s.id}" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-400/30 text-sky-300">${esc(s.name)} ↗</button>`).join('');
+      document.querySelectorAll('[data-sc]').forEach(b => b.addEventListener('click', () => {
+        const s = state.shortcuts.find(x => x.id === Number(b.dataset.sc));
+        if (s) requestAction(s.name, { label: s.name, url: s.url });
+      }));
+      $('sc-manage').innerHTML = state.shortcuts.map(s => `<div class="flex justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs"><span class="truncate">${esc(s.name)}</span><button type="button" data-scdel="${s.id}" class="text-slate-500 hover:text-rose-400">✕</button></div>`).join('');
+      document.querySelectorAll('[data-scdel]').forEach(b => b.addEventListener('click', () => {
+        state.shortcuts = state.shortcuts.filter(x => x.id !== Number(b.dataset.scdel));
+        save(); renderShortcuts();
+      }));
+    }
+
+    function renderRoadmap() {
+      $('roadmap-list').innerHTML = ROADMAP.map(([name, status, note]) => {
+        const badge = status === 'LIVE'
+          ? 'bg-emerald-500/20 text-emerald-300'
+          : status === 'PARTIAL'
+            ? 'bg-sky-500/20 text-sky-300'
+            : 'bg-amber-500/20 text-amber-300';
+        return `<div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 flex items-start justify-between gap-2"><div><p class="font-semibold text-white">${esc(name)}</p><p class="text-[10px] text-slate-400">${esc(note)}</p></div><span class="text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 ${badge}">${status}</span></div>`;
+      }).join('');
+    }
+
+    // Bind events
+    $('greet-speak-btn').addEventListener('click', () => speak(greetingText()));
+    $('estop-btn').addEventListener('click', () => {
+      try { window.speechSynthesis?.cancel(); } catch (_) {}
+      if (rec) { try { rec.stop(); } catch (_) {} rec = null; }
+      wakeOn = false;
+      $('wake-label').textContent = 'OFF';
+      $('wake-label').className = 'text-slate-400';
+      $('orb').classList.remove('orb-pulse');
+      clearInterval(breathTimer);
+      pending = null;
+      $('perm-box').classList.add('hidden');
+      toast(`Emergency stop activated, ${state.userName}.`);
+    });
+
+    $('perm-allow').addEventListener('click', () => {
+      if (!pending) return;
+      if (!state.trusted.includes(pending.key)) state.trusted.push(pending.key);
+      save();
+      const act = pending.action;
+      pending = null;
+      $('perm-box').classList.add('hidden');
+      executeAction(act);
+    });
+    $('perm-deny').addEventListener('click', () => {
+      if (!pending) return;
+      addLog(pending.action.label, '', 'DENIED');
+      pending = null;
+      $('perm-box').classList.add('hidden');
+    });
+
+    $('cmd-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const v = $('cmd-input').value.trim();
+      if (!v) return;
+      $('cmd-input').value = '';
+      requestAction(v);
+    });
+    document.querySelectorAll('.quick-btn').forEach(b => b.addEventListener('click', () => requestAction(b.dataset.cmd)));
+    $('ai-reply-close').addEventListener('click', () => $('ai-reply-box').classList.add('hidden'));
+    $('clear-log-btn').addEventListener('click', () => { state.logs = []; save(); renderLogs(); });
+
+    // Message & Caption
+    document.querySelectorAll('.tpl-btn').forEach(b => b.addEventListener('click', () => { $('msg-text').value = b.dataset.tpl; }));
+    $('msg-copy-btn').addEventListener('click', () => copyText($('msg-text').value));
+    $('msg-go-btn').addEventListener('click', () => {
+      const ch = $('msg-channel').value, to = $('msg-target').value.trim(), subj = $('msg-subject').value.trim() || 'Quick note', body = $('msg-text').value.trim();
+      if (ch === 'call') requestAction(`call_${to}`, { label: `Call ${to||'Dialer'}`, url: `tel:${to.replace(/[^\d+]/g,'')}` });
+      else if (ch === 'sms') requestAction('sms_msg', { label: `SMS → ${to||'Draft'}`, url: `sms:${to.replace(/[^\d+]/g,'')}?body=${encodeURIComponent(body)}` });
+      else if (ch === 'email') requestAction('email_msg', { label: `Email → ${to||'Draft'}`, url: `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}` });
+      else requestAction('whatsapp_msg', { label: `WhatsApp → ${to||'Select Chat'}`, url: `https://wa.me/${to.replace(/\D/g,'')}?text=${encodeURIComponent(body)}` });
+    });
+
+    $('cap-gen-btn').addEventListener('click', async () => {
+      const topic = $('cap-topic').value.trim() || 'AI automation';
+      const tone = $('cap-tone').value;
+      const out = $('cap-out');
+      out.classList.remove('hidden');
+      if (state.geminiKey) {
+        out.textContent = 'Writing draft...';
+        out.textContent = await askGemini(`Write one short ${tone} social media post about ${topic}. No hashtags spam.`);
+        return;
+      }
+      const drafts = {
+        casual: `Quick thought on ${topic}: keeping things simple saves hours every single week. What's one repetitive task you'd hand off first?`,
+        formal: `Effective ${topic} helps teams save time, reduce manual errors, and focus on higher-value work.`,
+        persuasive: `Still doing ${topic} manually? A simple workflow setup can reclaim hours every week — ready to see how?`
+      };
+      out.textContent = drafts[tone] || drafts.casual;
+    });
+
+    // Planner
+    $('routine-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const v = $('routine-text').value.trim();
+      if (!v) return;
+      state.routines.push({ id: Date.now(), text: v, done: false });
+      $('routine-text').value = '';
+      save(); renderRoutines();
+    });
+    $('routine-reset-btn').addEventListener('click', () => { state.routines.forEach(r => r.done = false); save(); renderRoutines(); toast('Day reset!'); });
+    $('lead-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = $('lead-name').value.trim(), contact = $('lead-contact').value.trim();
+      if (!name || !contact) return;
+      state.leads.unshift({ id: Date.now(), name, contact, status: $('lead-status').value, note: $('lead-note').value.trim() });
+      $('lead-name').value = ''; $('lead-contact').value = ''; $('lead-note').value = '';
+      save(); renderLeads(); toast('Lead added!');
+    });
+
+    // Wellness
+    $('water-add-btn').addEventListener('click', () => { state.water = Math.min(12, state.water + 1); save(); renderWater(); toast('Great job staying hydrated!'); });
+    $('water-reset-btn').addEventListener('click', () => { state.water = 0; save(); renderWater(); });
+    document.querySelectorAll('.mood-btn').forEach(b => b.addEventListener('click', () => {
+      const m = b.dataset.mood;
+      const replies = {
+        Great: `Alhamdulillah, glad to hear you're feeling great, ${state.userName}! Keep that momentum.`,
+        Calm: `Calm focus is powerful, ${state.userName}. Let's get your top task done smoothly.`,
+        Tired: `Take a short break and drink some water, ${state.userName}. Rest helps you think clearer.`,
+        Stressed: `One step at a time, ${state.userName}. Try the 4-4-4 breathing box below — you've got this.`
+      };
+      $('mood-msg').textContent = replies[m] || '';
+      speak(replies[m] || '');
+    }));
+    $('breath-btn').addEventListener('click', () => {
+      clearInterval(breathTimer);
+      const phases = ['Inhale (4s)...', 'Hold (4s)...', 'Exhale (4s)...'];
+      let step = 0;
+      $('breath-text').textContent = phases[0];
+      breathTimer = setInterval(() => {
+        step++;
+        if (step >= 8) { clearInterval(breathTimer); $('breath-text').textContent = 'Done — feel calmer!'; return; }
+        $('breath-text').textContent = phases[step % 3];
+      }, 4000);
+    });
+
+    // Money
+    $('money-cur').value = state.currency;
+    $('money-cur').addEventListener('change', e => { state.currency = e.target.value; save(); renderExpenses(); });
+    $('exp-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const amt = parseFloat($('exp-amt').value);
+      if (isNaN(amt) || amt <= 0) { toast('Enter a valid amount'); return; }
+      state.expenses.unshift({ id: Date.now(), amount: amt, cat: $('exp-cat').value, note: $('exp-note').value.trim() });
+      $('exp-amt').value = ''; $('exp-note').value = '';
+      save(); renderExpenses();
+    });
+    $('exp-csv-btn').addEventListener('click', () => {
+      const csv = 'Amount,Currency,Category,Note\n' + state.expenses.map(e => `${e.amount},${state.currency},${e.cat},"${String(e.note||'').replace(/"/g,'""')}"`).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'jarvis_expenses.csv';
+      a.click();
+      toast('CSV downloaded!');
+    });
+
+    // Study & Tools
+    $('fc-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const q = $('fc-q').value.trim(), a = $('fc-a').value.trim();
+      if (!q || !a) return;
+      state.flashcards.unshift({ id: Date.now(), q, a, flipped: false });
+      $('fc-q').value = ''; $('fc-a').value = '';
+      save(); renderFlashcards();
+    });
+    $('shop-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const t = $('shop-text').value.trim();
+      if (!t) return;
+      state.shopping.push({ id: Date.now(), text: t, done: false });
+      $('shop-text').value = '';
+      save(); renderShopping();
+    });
+    $('note-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const body = $('note-body').value.trim();
+      if (!body) return;
+      state.notes.unshift({ id: Date.now(), title: $('note-title').value.trim() || 'Note', body });
+      $('note-title').value = ''; $('note-body').value = '';
+      save(); renderNotes();
+    });
+
+    // Settings
+    $('user-name-input').value = state.userName;
+    $('save-name-btn').addEventListener('click', () => {
+      state.userName = $('user-name-input').value.trim() || 'Sir Ashar';
+      save(); updateWelcome(); toast('Welcome name updated!');
+      speak(greetingText());
+    });
+    $('gemini-key-input').value = state.geminiKey;
+    $('gemini-model-input').value = state.geminiModel;
+    $('save-ai-btn').addEventListener('click', () => {
+      state.geminiKey = $('gemini-key-input').value.trim();
+      state.geminiModel = $('gemini-model-input').value.trim() || 'gemini-2.5-flash';
+      save(); toast(state.geminiKey ? 'Gemini Brain saved!' : 'Key cleared.');
+    });
+    $('clear-ai-btn').addEventListener('click', () => { state.geminiKey = ''; $('gemini-key-input').value = ''; save(); toast('Key removed.'); });
+
+    $('trust-toggle').checked = state.autoTrust;
+    $('trust-toggle').addEventListener('change', e => { state.autoTrust = e.target.checked; save(); });
+    $('large-text-toggle').checked = state.largeText;
+    $('large-text-toggle').addEventListener('change', e => { state.largeText = e.target.checked; applyAccessibility(); save(); });
+    $('hc-toggle').checked = state.highContrast;
+    $('hc-toggle').addEventListener('change', e => { state.highContrast = e.target.checked; applyAccessibility(); save(); });
+
+    $('pin-save-btn').addEventListener('click', () => {
+      const p = $('pin-set-input').value.trim();
+      if (p.length < 4) { toast('Use at least 4 digits'); return; }
+      state.pin = p; save(); $('pin-set-input').value = ''; toast('App PIN enabled!');
+    });
+    $('pin-clear-btn').addEventListener('click', () => { state.pin = ''; save(); toast('PIN disabled.'); });
+    $('pin-unlock-form').addEventListener('submit', e => {
+      e.preventDefault();
+      if ($('pin-unlock-input').value === state.pin) {
+        $('pin-screen').classList.add('hidden');
+        $('pin-err').classList.add('hidden');
+        speak(greetingText());
+      } else {
+        $('pin-err').classList.remove('hidden');
+      }
+    });
+
+    $('sc-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = $('sc-name').value.trim(), url = $('sc-url').value.trim();
+      if (!name || !url) return;
+      state.shortcuts.push({ id: Date.now(), name, url });
+      $('sc-name').value = ''; $('sc-url').value = '';
+      save(); renderShortcuts(); toast('Shortcut added!');
+    });
+
+    $('export-btn').addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+      a.download = 'jarvis_ultimate_backup.json';
+      a.click();
+      toast('Backup exported!');
+    });
+    $('import-input').addEventListener('change', e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          state = { ...DEFAULT_STATE, ...JSON.parse(r.result) };
+          save(); initAll(); toast('Backup restored!');
+        } catch (_) { toast('Invalid JSON file.'); }
+      };
+      r.readAsText(f);
+    });
+    $('wipe-btn').addEventListener('click', () => {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+      state = structuredClone(DEFAULT_STATE);
+      initAll(); toast('All local data reset.');
+    });
+
+    // TTS & Mic
+    $('tts-label').textContent = state.ttsOn ? 'ON' : 'OFF';
+    $('tts-btn').addEventListener('click', () => {
+      state.ttsOn = !state.ttsOn;
+      $('tts-label').textContent = state.ttsOn ? 'ON' : 'OFF';
+      save();
+    });
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    $('wake-btn').addEventListener('click', () => {
+      if (!SpeechRec) { toast('Mic unavailable in this preview'); return; }
+      wakeOn = !wakeOn;
+      $('wake-label').textContent = wakeOn ? 'ON' : 'OFF';
+      $('wake-label').className = wakeOn ? 'text-emerald-400' : 'text-slate-400';
+      $('orb').classList.toggle('orb-pulse', wakeOn);
+      if (wakeOn) {
+        try {
+          rec = new SpeechRec();
+          rec.lang = 'en-US';
+          rec.continuous = true;
+          rec.onresult = e => {
+            const said = e.results[e.results.length - 1][0].transcript.trim();
+            if (/jarvis/i.test(said)) {
+              const after = said.replace(/.*?(hey\s*)?jarvis[, ]*/i, '').trim();
+              if (after) requestAction(after);
+              else speak(`Yes ${state.userName}, I am listening.`);
+            }
+          };
+          rec.onend = () => { if (wakeOn) try { rec.start(); } catch (_) {} };
+          rec.start();
+          toast('Listening for "Hey Jarvis"...');
+        } catch (_) { toast('Mic blocked'); }
+      } else if (rec) {
+        try { rec.stop(); } catch (_) {} rec = null;
+      }
+    });
+
+    function initAll() {
+      updateWelcome();
+      applyAccessibility();
+      renderRoutines();
+      renderLeads();
+      renderWater();
+      renderExpenses();
+      renderFlashcards();
+      renderShopping();
+      renderNotes();
+      renderShortcuts();
+      renderLogs();
+      renderRoadmap();
+      if (state.pin) $('pin-screen').classList.remove('hidden');
+    }
+
+    initAll();
+    // Polite welcome on first tap (browsers require user gesture for audio)
+    document.addEventListener('click', function welcomeOnce() {
+      speak(greetingText());
+      document.removeEventListener('click', welcomeOnce);
+    }, { once: true });
+  </script>
+</body>
+</html>
