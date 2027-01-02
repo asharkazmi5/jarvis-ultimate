@@ -1,167 +1,271 @@
 package com.ashar.jarvisultimate
 
-import android.app.Activity
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Bundle
-import android.provider.ContactsContract
+import android.os.Message
+import android.provider.AlarmClock
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
-import org.json.JSONObject
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import java.util.Locale
 
-class MainActivity : Activity() {
+class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var webView: WebView
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
+    private val voiceLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()?.replace("\\", "\\\\")?.replace("'", "\\'") ?: ""
+            if (spoken.isNotEmpty()) {
+                runOnUiThread {
+                    webView.evaluateJavascript(
+                        "window.onJarvisVoice && window.onJarvisVoice('$spoken');",
+                        null
+                    )
+                }
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+        }
 
         webView = WebView(this)
         setContentView(webView)
 
-        val settings = webView.settings
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        settings.allowFileAccess = true
-        settings.mediaPlaybackRequiresUserGesture = false
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = true
+            mediaPlaybackRequiresUserGesture = false
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = true
+        }
 
-        webView.webViewClient = WebViewClient()
-        webView.webChromeClient = WebChromeClient()
+        webView.addJavascriptInterface(JarvisBridge(), "JarvisNative")
 
-        webView.addJavascriptInterface(this, "Android")
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                request.grant(request.resources)
+            }
+
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                val newWebView = WebView(this@MainActivity)
+                newWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        v: WebView,
+                        request: WebResourceRequest
+                    ): Boolean {
+                        openExternal(request.url.toString())
+                        return true
+                    }
+                }
+                val transport = resultMsg?.obj as? WebView.WebViewTransport
+                transport?.webView = newWebView
+                resultMsg?.sendToTarget()
+                return true
+            }
+        }
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: WebResourceRequest
+            ): Boolean {
+                val url = request.url.toString()
+                if (url.startsWith("file:///android_asset/")) return false
+                openExternal(url)
+                return true
+            }
+        }
+
         webView.loadUrl("file:///android_asset/index.html")
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) webView.goBack() else finish()
+            }
+        })
     }
 
-    @JavascriptInterface
-    fun searchGoogle(query: String) {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                data = Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-        } catch (e: Exception) {
-            runOnUiThread {
-                Toast.makeText(this, "Browser open nahi ho saka", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    @JavascriptInterface
-    fun sendWhatsAppMessage(contactName: String, message: String) {
-        val resolvedNumber = resolveContactPhoneNumber(contactName)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            data = if (resolvedNumber != null) {
-                Uri.parse("https://api.whatsapp.com/send?phone=$resolvedNumber&text=${Uri.encode(message)}")
-            } else {
-                Uri.parse("smsto:$contactName")
-            }
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        try {
-            startActivity(intent)
-        } catch (e: Exception) {
-            runOnUiThread {
-                Toast.makeText(this, "WhatsApp install nahi hai ya contact nahi mila", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    private fun resolveContactPhoneNumber(name: String): String? {
-        return try {
-            val cursor = contentResolver.query(
-                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
-                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
-                arrayOf("%$name%"),
-                null
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            tts?.language = Locale.US
+            tts?.setSpeechRate(1.0f)
+            ttsReady = true
+            tts?.speak(
+                "Assalam-o-Alaikum Sir Ashar! Welcome back. I am Jarvis, ready to assist you.",
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "jarvis_welcome"
             )
-            cursor?.use {
-                if (it.moveToFirst()) {
-                    val numColumn = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                    if (numColumn != -1) {
-                        val rawNum = it.getString(numColumn)
-                        return rawNum.replace("[^0-9]".toRegex(), "")
+        }
+    }
+
+    private fun openExternal(url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Exception) {}
+    }
+
+    inner class JarvisBridge {
+        @JavascriptInterface
+        fun speak(text: String) {
+            if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+        }
+
+        @JavascriptInterface
+        fun stopSpeaking() { tts?.stop() }
+
+        @JavascriptInterface
+        fun openUrl(url: String) { runOnUiThread { openExternal(url) } }
+
+        @JavascriptInterface
+        fun startVoice() {
+            runOnUiThread {
+                try {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Jarvis...")
+                    }
+                    voiceLauncher.launch(intent)
+                } catch (_: Exception) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun openApp(query: String): Boolean {
+            val clean = query.trim().lowercase(Locale.getDefault())
+            val pm = packageManager
+            val intent = Intent(Intent.ACTION_MAIN, null).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
+            for (info in pm.queryIntentActivities(intent, 0)) {
+                val label = info.loadLabel(pm).toString().lowercase(Locale.getDefault())
+                if (label == clean || label.contains(clean)) {
+                    val launch = pm.getLaunchIntentForPackage(info.activityInfo.packageName)
+                    if (launch != null) {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(launch)
+                        return true
                     }
                 }
             }
-            null
-        } catch (e: Exception) {
-            null
+            return false
+        }
+
+        @JavascriptInterface
+        fun toggleFlashlight(on: Boolean): Boolean = try {
+            val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val id = cm.cameraIdList.firstOrNull() ?: return false
+            cm.setTorchMode(id, on)
+            true
+        } catch (_: Exception) { false }
+
+        @JavascriptInterface
+        fun setVolume(percent: Int) {
+            try {
+                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, (max * percent.coerceIn(0, 100)) / 100, AudioManager.FLAG_SHOW_UI)
+            } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun setAlarm(hour: Int, minute: Int, label: String) {
+            try {
+                startActivity(Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                    putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
+                    putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
+                    putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun setTimer(seconds: Int, label: String) {
+            try {
+                startActivity(Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                    putExtra(AlarmClock.EXTRA_LENGTH, seconds.coerceAtLeast(1))
+                    putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun openSetting(type: String) {
+            val action = when (type.lowercase(Locale.getDefault())) {
+                "wifi" -> Settings.ACTION_WIFI_SETTINGS
+                "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+                "display", "brightness" -> Settings.ACTION_DISPLAY_SETTINGS
+                "sound", "volume" -> Settings.ACTION_SOUND_SETTINGS
+                "accessibility" -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+                "apps" -> Settings.ACTION_APPLICATION_SETTINGS
+                else -> Settings.ACTION_SETTINGS
+            }
+            try { startActivity(Intent(action).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }) } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun getBatteryLevel(): Int = try {
+            (getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
+                .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        } catch (_: Exception) { -1 }
+
+        @JavascriptInterface
+        fun copyText(text: String) {
+            runOnUiThread {
+                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("Jarvis", text))
+            }
         }
     }
 
-    @JavascriptInterface
-    fun setDailyRoutine(routineJsonString: String) {
-        try {
-            val json = JSONObject(routineJsonString)
-            val rawCmd = json.getString("rawCommand")
-            val sharedPrefs = getSharedPreferences("JarvisPrefs", MODE_PRIVATE)
-            sharedPrefs.edit().putString("CURRENT_ROUTINE", rawCmd).apply()
-
-            runOnUiThread {
-                Toast.makeText(this, "Routine kamyabi se save ho gayi", Toast.LENGTH_SHORT).show()
-            }
-        } catch (e: Exception) {
-            runOnUiThread {
-                Toast.makeText(this, "Routine save karne mein masla aaya", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    @JavascriptInterface
-    fun openAppByName(appName: String) {
-        try {
-            val pm = packageManager
-            val packages = pm.getInstalledApplications(0)
-            val target = packages.firstOrNull {
-                pm.getApplicationLabel(it).toString().contains(appName, ignoreCase = true)
-            }
-            if (target != null) {
-                val launchIntent = pm.getLaunchIntentForPackage(target.packageName)
-                if (launchIntent != null) {
-                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    startActivity(launchIntent)
-                    return
-                }
-            }
-            runOnUiThread {
-                Toast.makeText(this, "$appName nahi mili", Toast.LENGTH_SHORT).show()
-            }
-        } catch (e: Exception) {
-            runOnUiThread {
-                Toast.makeText(this, "App open karne mein error", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    @JavascriptInterface
-    fun performAccessibilityAction(action: Int) {
-        val service = JarvisAccessibilityService.instance
-        if (service != null) {
-            service.performGlobal(action)
-        } else {
-            runOnUiThread {
-                Toast.makeText(this, "Settings mein ja kar JARVIS Accessibility ON karein", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    @JavascriptInterface
-    fun activateWakeWordListener() {
-        runOnUiThread {
-            Toast.makeText(this, "Wake word listener active", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            super.onBackPressed()
-        }
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
     }
 }
