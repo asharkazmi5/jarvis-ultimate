@@ -156,10 +156,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface
-        fun stopSpeaking() { tts?.stop() }
+        fun stopSpeaking() {
+            tts?.stop()
+        }
 
         @JavascriptInterface
-        fun openUrl(url: String) { runOnUiThread { openExternal(url) } }
+        fun openUrl(url: String) {
+            runOnUiThread { openExternal(url) }
+        }
 
         @JavascriptInterface
         fun startVoice() {
@@ -195,12 +199,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface
-        fun toggleFlashlight(on: Boolean): Boolean = try {
-            val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            val id = cm.cameraIdList.firstOrNull() ?: return false
-            cm.setTorchMode(id, on)
-            true
-        } catch (_: Exception) { false }
+        fun toggleFlashlight(on: Boolean): Boolean {
+            return try {
+                val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+                val id = cm.cameraIdList.firstOrNull() ?: return false
+                cm.setTorchMode(id, on)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
 
         @JavascriptInterface
         fun setVolume(percent: Int) {
@@ -245,14 +253,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 "apps" -> Settings.ACTION_APPLICATION_SETTINGS
                 else -> Settings.ACTION_SETTINGS
             }
-            try { startActivity(Intent(action).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }) } catch (_: Exception) {}
+            try {
+                startActivity(Intent(action).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+            } catch (_: Exception) {}
         }
 
         @JavascriptInterface
-        fun getBatteryLevel(): Int = try {
-            (getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
-                .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        } catch (_: Exception) { -1 }
+        fun getBatteryLevel(): Int {
+            return try {
+                val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+                bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            } catch (_: Exception) {
+                -1
+            }
+        }
 
         @JavascriptInterface
         fun copyText(text: String) {
